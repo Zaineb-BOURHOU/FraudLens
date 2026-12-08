@@ -13,7 +13,9 @@ ROOT_DIR = Path(__file__).resolve().parent
 MODEL_PATH = ROOT_DIR / "models" / "fraudlens_model.joblib"
 METRICS_PATH = ROOT_DIR / "models" / "metrics.json"
 COMPARISON_PATH = ROOT_DIR / "reports" / "model_comparison.csv"
-
+THRESHOLD_STRATEGY_PATH = (
+    ROOT_DIR / "reports" / "threshold_strategy_comparison.csv"
+)
 
 st.set_page_config(
     page_title="FraudLens | Transaction Intelligence",
@@ -252,6 +254,117 @@ if COMPARISON_PATH.exists():
 
 else:
     st.warning("Model comparison results were not found.")
+
+
+# Threshold Strategy Analysis
+st.divider()
+st.subheader("Threshold Strategy Analysis")
+
+if THRESHOLD_STRATEGY_PATH.exists():
+    threshold_df = pd.read_csv(THRESHOLD_STRATEGY_PATH)
+
+    st.caption(
+        "Comparison of different detection thresholds. "
+        "Thresholds were selected using validation data and "
+        "evaluated on the held-out test set."
+    )
+
+    # Strategy comparison table
+    display_metrics = [
+        "Strategy",
+        "Threshold",
+        "Validation Precision",
+        "Validation Recall",
+        "Test Precision",
+        "Test Recall",
+        "Test F1",
+        "False Positives",
+        "False Negatives",
+        "Flagged Percentage"
+    ]
+
+    st.dataframe(
+        threshold_df[display_metrics].round(4),
+        width="stretch",
+        hide_index=True
+    )
+
+    # Default operating point information
+    default_strategy = threshold_df[
+        threshold_df["Strategy"] == "F1 optimized"
+    ].iloc[0]
+
+    st.info(
+        f"Default strategy selected using validation data: "
+        f"{default_strategy['Strategy']} | "
+        f"Threshold: {default_strategy['Threshold']:.4f} | "
+        f"Validation F1: "
+        f"{2 * default_strategy['Validation Precision'] * default_strategy['Validation Recall'] / (default_strategy['Validation Precision'] + default_strategy['Validation Recall'] + 1e-10):.2%}"
+    )
+
+    # Precision vs Recall
+    st.markdown("#### Precision vs Recall")
+
+    fig = px.scatter(
+        threshold_df,
+        x="Test Recall",
+        y="Test Precision",
+        color="Strategy",
+        size="Flagged Percentage",
+        hover_data=[
+            "Threshold",
+            "False Positives",
+            "False Negatives",
+            "Flagged Percentage"
+        ],
+        title="Detection Performance by Threshold Strategy"
+    )
+
+    fig.update_layout(
+        xaxis_title="Test Recall",
+        yaxis_title="Test Precision",
+        xaxis_tickformat=".0%",
+        yaxis_tickformat=".0%"
+    )
+
+    st.plotly_chart(fig, width="stretch")
+
+    # Fraud detection vs false alarms
+    st.markdown("#### Fraud Detection vs False Alarms")
+
+    detection_data = threshold_df.melt(
+        id_vars="Strategy",
+        value_vars=[
+            "True Positives",
+            "False Positives",
+            "False Negatives"
+        ],
+        var_name="Transaction Type",
+        value_name="Number of Transactions"
+    )
+
+    fig = px.bar(
+        detection_data,
+        x="Strategy",
+        y="Number of Transactions",
+        color="Transaction Type",
+        barmode="group",
+        title="Classification Outcomes by Strategy"
+    )
+
+    st.plotly_chart(fig, width="stretch")
+
+    st.warning(
+        "Increasing recall can substantially increase false positives. "
+        "The preferred threshold depends on investigation capacity and "
+        "the relative cost of missed fraud versus false alarms."
+    )
+
+else:
+    st.warning(
+        "Threshold strategy results were not found. "
+        "Run: python -m src.threshold_strategies"
+    )
 
 
 # Charts
