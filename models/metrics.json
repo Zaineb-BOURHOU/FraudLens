@@ -1,0 +1,21 @@
+{
+    "threshold": 0.6455996855753073,
+    "validation_f1": 0.2155172413303842,
+    "test_precision": 0.23703703703703705,
+    "test_recall": 0.32653061224489793,
+    "test_f1": 0.27467811158798283,
+    "average_precision": 0.1564153641635838,
+    "train_samples": 170883,
+    "validation_samples": 56962,
+    "test_samples": 56962,
+    "test_confusion_matrix": [
+        [
+            56761,
+            103
+        ],
+        [
+            66,
+            32
+        ]
+    ]
+}
