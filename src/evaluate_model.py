@@ -7,12 +7,15 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import pandas as pd
 
+from sklearn.model_selection import train_test_split
 from sklearn.metrics import (
     classification_report,
     confusion_matrix,
     average_precision_score,
     precision_recall_curve,
-    ConfusionMatrixDisplay
+    precision_score,
+    recall_score,
+    f1_score
 )
 
 from src.data_loader import load_data
@@ -26,29 +29,58 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def evaluate_model():
+    # 1. Load dataset
     df = load_data()
 
     X = df[FEATURE_COLUMNS].copy()
     y = df["Class"]
 
+    # 2. Recreate the 60/20/20 split
+    X_train_val, X_test, y_train_val, y_test = train_test_split(
+        X,
+        y,
+        test_size=0.2,
+        random_state=42,
+        stratify=y
+    )
+
+    X_train, X_val, y_train, y_val = train_test_split(
+        X_train_val,
+        y_train_val,
+        test_size=0.25,
+        random_state=42,
+        stratify=y_train_val
+    )
+
+    # 3. Load trained model and calibrated threshold
     bundle = joblib.load(MODEL_PATH)
 
     model = bundle["model"]
     scaler = bundle["scaler"]
+    threshold = bundle["threshold"]
 
-    X["Amount"] = scaler.transform(
-        X[["Amount"]]
+    # 4. Apply the saved scaler to test data
+    X_test = X_test.copy()
+
+    X_test["Amount"] = scaler.transform(
+        X_test[["Amount"]]
     ).ravel()
 
-    predictions = model.predict(X)
-    y_pred = (predictions == -1).astype(int)
+    # 5. Calculate anomaly scores and predictions
+    scores = -model.score_samples(X_test)
 
-    scores = -model.score_samples(X)
+    y_pred = (scores >= threshold).astype(int)
 
-    # 1. Confusion matrix
-    cm = confusion_matrix(y, y_pred)
+    # 6. Calculate metrics
+    cm = confusion_matrix(y_test, y_pred)
 
-    fig, ax = plt.subplots(figsize=(7, 5))
+    precision = precision_score(y_test, y_pred, zero_division=0)
+    recall = recall_score(y_test, y_pred, zero_division=0)
+    f1 = f1_score(y_test, y_pred, zero_division=0)
+    ap = average_precision_score(y_test, scores)
+
+    # 7. Confusion matrix
+    plt.figure(figsize=(7, 5))
 
     sns.heatmap(
         cm,
@@ -56,45 +88,43 @@ def evaluate_model():
         fmt="d",
         cmap="Blues",
         xticklabels=["Legitimate", "Fraud"],
-        yticklabels=["Legitimate", "Fraud"],
-        ax=ax
+        yticklabels=["Legitimate", "Fraud"]
     )
 
-    ax.set_title("Fraud Detection - Confusion Matrix")
-    ax.set_xlabel("Predicted")
-    ax.set_ylabel("Actual")
-
+    plt.title("Fraud Detection - Test Confusion Matrix")
+    plt.xlabel("Predicted")
+    plt.ylabel("Actual")
     plt.tight_layout()
+
     plt.savefig(
         OUTPUT_DIR / "confusion_matrix.png",
         dpi=150
     )
     plt.close()
 
-    # 2. Precision-Recall curve
-    precision, recall, thresholds = precision_recall_curve(
-        y, scores
+    # 8. Precision-Recall curve
+    pr_precision, pr_recall, _ = precision_recall_curve(
+        y_test,
+        scores
     )
-
-    ap = average_precision_score(y, scores)
 
     plt.figure(figsize=(8, 5))
 
     plt.plot(
-        recall,
-        precision,
+        pr_recall,
+        pr_precision,
         label=f"Isolation Forest (AP={ap:.4f})"
     )
 
     plt.axhline(
-        y.mean(),
+        y_test.mean(),
         linestyle="--",
         label="Random baseline"
     )
 
     plt.xlabel("Recall")
     plt.ylabel("Precision")
-    plt.title("Precision-Recall Curve")
+    plt.title("Precision-Recall Curve - Test Set")
     plt.legend()
     plt.tight_layout()
 
@@ -104,13 +134,13 @@ def evaluate_model():
     )
     plt.close()
 
-    # 3. Anomaly score distribution
+    # 9. Anomaly score distribution
     score_df = pd.DataFrame({
         "Anomaly Score": scores,
-        "Class": y.map({
+        "Class": y_test.map({
             0: "Legitimate",
             1: "Fraud"
-        })
+        }).values
     })
 
     plt.figure(figsize=(9, 5))
@@ -123,7 +153,7 @@ def evaluate_model():
         fill=False
     )
 
-    plt.title("Anomaly Score Distribution")
+    plt.title("Anomaly Score Distribution - Test Set")
     plt.tight_layout()
 
     plt.savefig(
@@ -132,17 +162,33 @@ def evaluate_model():
     )
     plt.close()
 
-    print("\n===== EVALUATION =====")
+    # 10. Display results
+    print("\n===== FRAUDLENS TEST EVALUATION =====")
+
+    print(f"Test samples: {len(y_test)}")
+    print(f"Fraud cases: {int(y_test.sum())}")
+    print(f"Selected threshold: {threshold:.6f}")
+
+    print("\nClassification Report:")
+
     print(classification_report(
-        y,
+        y_test,
         y_pred,
         target_names=["Legitimate", "Fraud"],
         zero_division=0
     ))
 
-    print("Average Precision:", round(ap, 4))
+    print(f"Precision:         {precision:.4f}")
+    print(f"Recall:            {recall:.4f}")
+    print(f"F1-score:          {f1:.4f}")
+    print(f"Average Precision: {ap:.4f}")
+
+    print("\nConfusion Matrix:")
+    print(cm)
+
     print("\nCharts saved in:", OUTPUT_DIR)
 
 
 if __name__ == "__main__":
     evaluate_model()
+
