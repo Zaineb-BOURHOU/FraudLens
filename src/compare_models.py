@@ -1,3 +1,7 @@
+
+from pathlib import Path
+
+import numpy as np
 import pandas as pd
 
 from sklearn.model_selection import train_test_split
@@ -13,9 +17,26 @@ from sklearn.metrics import (
 )
 
 from src.data_loader import load_data
+from src.preprocessing import FEATURE_COLUMNS
 
 
-FEATURES = [f"V{i}" for i in range(1, 29)] + ["Amount"]
+ROOT_DIR = Path(__file__).resolve().parent.parent
+OUTPUT_PATH = ROOT_DIR / "reports" / "model_comparison.csv"
+
+
+def scale_amount(X, scaler, fit=False):
+    X = X.copy()
+
+    if fit:
+        X.loc[:, "Amount"] = scaler.fit_transform(
+            X[["Amount"]]
+        ).ravel()
+    else:
+        X.loc[:, "Amount"] = scaler.transform(
+            X[["Amount"]]
+        ).ravel()
+
+    return X.to_numpy(dtype=np.float64)
 
 
 def evaluate_model(name, model, X_train, X_val, X_test, y_val, y_test):
@@ -33,36 +54,46 @@ def evaluate_model(name, model, X_train, X_val, X_test, y_val, y_test):
         / (precision[:-1] + recall[:-1] + 1e-10)
     )
 
-    best_index = f1_values.argmax()
+    best_index = np.argmax(f1_values)
     best_threshold = thresholds[best_index]
 
     predictions = (test_scores >= best_threshold).astype(int)
 
     return {
         "Model": name,
-        "Threshold": best_threshold,
-        "Precision": precision_score(y_test, predictions, zero_division=0),
-        "Recall": recall_score(y_test, predictions, zero_division=0),
-        "F1-score": f1_score(y_test, predictions, zero_division=0),
-        "Average Precision": average_precision_score(y_test, test_scores)
+        "Threshold": float(best_threshold),
+        "Precision": precision_score(
+            y_test, predictions, zero_division=0
+        ),
+        "Recall": recall_score(
+            y_test, predictions, zero_division=0
+        ),
+        "F1-score": f1_score(
+            y_test, predictions, zero_division=0
+        ),
+        "Average Precision": average_precision_score(
+            y_test, test_scores
+        )
     }
 
 
 def main():
     df = load_data()
 
-    X = df[FEATURES].copy()
-    y = df["Class"]
+    X = df[FEATURE_COLUMNS].copy()
+    y = df["Class"].copy()
 
     X_temp, X_test, y_temp, y_test = train_test_split(
-        X, y,
+        X,
+        y,
         test_size=0.20,
         random_state=42,
         stratify=y
     )
 
     X_train, X_val, y_train, y_val = train_test_split(
-        X_temp, y_temp,
+        X_temp,
+        y_temp,
         test_size=0.25,
         random_state=42,
         stratify=y_temp
@@ -70,21 +101,12 @@ def main():
 
     scaler = StandardScaler()
 
-    X_train = X_train.to_numpy()
-    X_val = X_val.to_numpy()
-    X_test = X_test.to_numpy()
+    X_train = scale_amount(X_train, scaler, fit=True)
+    X_val = scale_amount(X_val, scaler)
+    X_test = scale_amount(X_test, scaler)
 
-    X_train["Amount"] = scaler.fit_transform(
-        X_train[["Amount"]]
-    ).ravel()
-
-    X_val["Amount"] = scaler.transform(
-        X_val[["Amount"]]
-    ).ravel()
-
-    X_test["Amount"] = scaler.transform(
-        X_test[["Amount"]]
-    ).ravel()
+    y_val = y_val.to_numpy()
+    y_test = y_test.to_numpy()
 
     models = [
         (
@@ -129,12 +151,10 @@ def main():
     print("\nMODEL COMPARISON")
     print(results_df.to_string(index=False))
 
-    results_df.to_csv(
-        "reports/model_comparison.csv",
-        index=False
-    )
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    results_df.to_csv(OUTPUT_PATH, index=False)
 
-    print("\nResults saved to reports/model_comparison.csv")
+    print(f"\nResults saved to: {OUTPUT_PATH}")
 
 
 if __name__ == "__main__":
