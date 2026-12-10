@@ -16,9 +16,8 @@ from sklearn.metrics import (
     f1_score
 )
 
-from src.data_loader import load_data
-from src.preprocessing import FEATURE_COLUMNS
-
+from src.data.loader import load_data
+from src.preprocessing.pipeline import FEATURE_COLUMNS
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 OUTPUT_PATH = ROOT_DIR / "reports" / "model_comparison.csv"

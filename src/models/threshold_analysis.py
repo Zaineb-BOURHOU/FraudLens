@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import precision_score, recall_score, f1_score
 
-from src.data_loader import load_data
+from src.data.loader import load_data
 
 
 ROOT_DIR = Path(__file__).resolve().parent.parent

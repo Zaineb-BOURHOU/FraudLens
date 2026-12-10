@@ -2,7 +2,7 @@
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-from src.data_loader import load_data
+from src.data.loader import load_data
 
 
 def explore_data(df):

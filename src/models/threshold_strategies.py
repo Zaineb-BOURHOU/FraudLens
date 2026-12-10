@@ -16,9 +16,8 @@ from sklearn.metrics import (
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 
-from src.data_loader import load_data
-from src.preprocessing import FEATURE_COLUMNS
-
+from src.data.loader import load_data
+from src.preprocessing.pipeline import FEATURE_COLUMNS
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 OUTPUT_PATH = ROOT_DIR / "reports" / "threshold_strategy_comparison.csv"

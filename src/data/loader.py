@@ -2,7 +2,7 @@
 from pathlib import Path
 import pandas as pd
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
+ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_PATH = ROOT_DIR / "data" / "creditcard.csv"
 
 
@@ -12,7 +12,11 @@ def load_data():
             f"Dataset not found: {DATA_PATH}"
         )
 
-    df = pd.read_csv(DATA_PATH)
+    df = pd.read_csv(
+        DATA_PATH,
+        dtype={"Class": "int8"},
+        engine="c"
+    )
 
     required_columns = {
         "Time", "Amount", "Class"
@@ -31,7 +35,9 @@ def load_data():
 def inspect_data(df):
     print("\n===== DATASET OVERVIEW =====")
     print(f"Shape: {df.shape}")
-    print(f"Memory: {df.memory_usage(deep=True).sum() / 1024**2:.2f} MB")
+    print(
+        f"Memory: {df.memory_usage(deep=True).sum() / 1024**2:.2f} MB"
+    )
 
     print("\n===== FIRST 5 ROWS =====")
     print(df.head())
